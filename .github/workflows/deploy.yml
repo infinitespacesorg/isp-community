@@ -26,38 +26,55 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The job only reads this repo. Publishing uses the Cloudflare token.
+permissions:
+  contents: read
+
 jobs:
   deploy:
+    # The last step always publishes to the live site, so a manual run from another branch must not start.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout community site
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           path: isp-community
 
       - name: Checkout account-management (provides @infinitespaces/ui)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: infinitespacesorg/isp-account-management
-          ref: main
+          # Pinned: accounts main on 2026-12-14. Moving it is a reviewed change here,
+          # because it also moves the lockfile the UI package is installed from.
+          ref: 973a936cf4fdb9be995a3838de7bef09e82cfcdd
           token: ${{ secrets.ISP_REPO_TOKEN }}
           path: isp-account-management
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: Install dependencies
         working-directory: isp-community
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # The @infinitespaces/ui file: dep ships raw TS; Vite compiles it, so its
       # own deps (clsx, radix, ...) must be installed in the sibling checkout or
-      # rollup can't resolve them.
+      # rollup can't resolve them. They come from accounts' own pnpm-lock.yaml,
+      # never a plain install (R-167). The pnpm version is the one accounts'
+      # package.json names. React stays the site's own: vite.config.ts dedupes it.
+      - name: Setup pnpm (version from account-management)
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: isp-account-management/package.json
+
       - name: Install @infinitespaces/ui dependencies
-        working-directory: isp-account-management/packages/ui
-        run: npm install --no-audit --no-fund
+        working-directory: isp-account-management
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @infinitespaces/ui
 
       - name: Build
         working-directory: isp-community
@@ -70,7 +87,7 @@ jobs:
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
