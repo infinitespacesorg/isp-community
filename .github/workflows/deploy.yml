@@ -26,27 +26,35 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The job only reads this repo. Publishing uses the Cloudflare token.
+permissions:
+  contents: read
+
 jobs:
   deploy:
+    # The last step always publishes to the live site, so a manual run from another branch must not start.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout community site
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           path: isp-community
 
       - name: Checkout account-management (provides @infinitespaces/ui)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: infinitespacesorg/isp-account-management
-          # Pinned (K1, HUB-5219): accounts main on 2026-12-14. Moving it is a reviewed change here,
+          # Pinned: accounts main on 2026-12-14. Moving it is a reviewed change here,
           # because it also moves the lockfile the UI package is installed from.
           ref: 973a936cf4fdb9be995a3838de7bef09e82cfcdd
           token: ${{ secrets.ISP_REPO_TOKEN }}
           path: isp-account-management
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -79,7 +87,7 @@ jobs:
         run: npm run build
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
